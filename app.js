@@ -324,16 +324,33 @@ async function caregiverHome() {
     </div>`;
 }
 
+async function caregiverRecordAccess(caseId) {
+  const {data,error}=await sb.rpc('caregiver_record_access',{p_case_id:caseId});
+  if(error || !Array.isArray(data?.days)) throw error || new Error('배정 일차를 확인하지 못했습니다.');
+  return {days:data.days.map(Number),can_complete:data.can_complete===true};
+}
+
 window.openCase = async (id, adminMode) => {
   const { data: serviceCase, error } = await sb.from('service_cases').select('*').eq('id', id).single();
   if (error || !serviceCase) return alertMsg('서비스 정보를 불러오지 못했습니다.');
+  let visibleDays = Array.from({length:Number(serviceCase.service_days)||0},(_,i)=>i+1);
+  if(me?.role==='caregiver') {
+    try { visibleDays=(await caregiverRecordAccess(id)).days; }
+    catch(error) {
+      currentCase=null; currentRecord=null;
+      main().innerHTML='<div class="card"><p>배정된 일차를 확인하지 못했습니다.</p><button class="secondary" id="retryCaregiverList">목록으로</button></div>';
+      $('retryCaregiverList').onclick=()=>caregiverHome();
+      return;
+    }
+  }
   currentCase = serviceCase;
+  currentRecord = null;
 
   const { data: records } = await sb.from('daily_records').select('*').eq('case_id', id).order('service_day');
   const byDay = Object.fromEntries((records || []).map((row) => [row.service_day, row]));
   const buttons = [];
-  for (let day = 1; day <= serviceCase.service_days; day += 1) {
-    buttons.push(`<button class="record-button ${byDay[day]?.locked ? 'ok' : 'secondary'}" onclick="openDay(${day}, ${adminMode})">${day}일차${byDay[day]?.locked ? ' ✓' : ''}</button>`);
+  for (const day of visibleDays) {
+    buttons.push(`<button data-service-day="${day}" class="record-button ${byDay[day]?.locked ? 'ok' : 'secondary'}" onclick="openDay(${day}, ${adminMode})">${day}일차${byDay[day]?.locked ? ' ✓' : ''}</button>`);
   }
 
   main().innerHTML = `
@@ -343,7 +360,7 @@ window.openCase = async (id, adminMode) => {
         <button id="back" class="secondary">← 목록</button>
       </div>
       <div class="hr"></div>
-      <div class="row">${buttons.join('')}</div>
+      <div class="row">${buttons.join('') || '<p class="muted">입력 가능한 일차가 없습니다. 사무실로 문의해주세요.</p>'}</div>
       ${adminMode ? `<button class="secondary mt" onclick="makePdf('${id}')">제공기록지 PDF 보기</button>` : ''}
     </div>
     <div id="day"></div>`;
@@ -358,6 +375,19 @@ function choiceGroup(name, options, value, multiple, disabled) {
 }
 
 window.openDay = async (day, adminMode) => {
+  if(me?.role==='caregiver') {
+    try {
+      if(!currentCase || !(await caregiverRecordAccess(currentCase.id)).days.includes(Number(day))) {
+        currentRecord=null;
+        if($('day')) $('day').innerHTML='';
+        return alertMsg('본인에게 배정된 일차만 입력할 수 있습니다.');
+      }
+    } catch(error) {
+      currentRecord=null;
+      if($('day')) $('day').innerHTML='';
+      return alertMsg('배정된 일차를 확인하지 못했습니다. 다시 시도해주세요.');
+    }
+  }
   const { data: record } = await sb
     .from('daily_records')
     .select('*')
