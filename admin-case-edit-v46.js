@@ -145,6 +145,11 @@
             <input type="date" id="editCaregiverChangeDate" style="margin-top:6px">
             <div class="muted tiny mt">이 날짜부터 새 관리사로 변경됩니다. PDF의 제공인력 이름과 해당 일자의 특이사항에 자동으로 표시됩니다.</div>
           </div>
+          <div class="notice mt" style="background:#eff6ff;border-color:#bfdbfe" id="editCaregiverAccessWrap">
+            <label for="editCaregiverAccessStart">관리사 기록 입력 시작 일차</label>
+            <input type="number" id="editCaregiverAccessStart" min="1" max="20" step="1" inputmode="numeric" value="${serviceCase.caregiver_access_owner_id===serviceCase.caregiver_id ? esc(serviceCase.caregiver_access_start_day ?? '') : ''}" placeholder="자동 판별 (교체 시 직접 지정)">
+            <div class="muted tiny mt">예: 6을 입력하면 6일차부터만 표시됩니다. 앞선 일차는 관리사 화면에서 숨기고 기존 기록은 보존합니다.</div>
+          </div>
           <div class="notice mt" style="background:#f8fafc;border-color:#e5e7eb">
             관리사 등록 전이라면 이름만 직접 입력해도 저장할 수 있습니다. 미등록 이름은 기록지에는 표시되지만 관리사 로그인과는 연결되지 않습니다. 등록된 관리사를 선택하면 해당 계정으로 배정됩니다.
           </div>
@@ -198,8 +203,16 @@
           || (serviceCase.caregiver_name_override || null) !== (newId ? null : (search.value.trim() || null));
         return !!(currentCaregiverName && newName && currentCaregiverName !== newName && changed);
       };
+      const accessInput=document.getElementById('editCaregiverAccessStart');
+      const existingAccessValue=accessInput.value;
+      let lastAccessId=hiddenId.value;
       const refreshChangeDate = () => {
         changeDateWrap.style.display = actualReplacement() ? 'block' : 'none';
+        document.getElementById('editCaregiverAccessWrap').style.display=hiddenId.value?'block':'none';
+        if(lastAccessId!==hiddenId.value) {
+          accessInput.value=hiddenId.value===(serviceCase.caregiver_id||'')?existingAccessValue:'';
+          lastAccessId=hiddenId.value;
+        }
       };
       overlay.querySelectorAll('[data-history-save]').forEach((button) => {
         button.onclick = async () => {
@@ -316,6 +329,18 @@
             ? (document.getElementById('editCaregiverChangeDate').value || null)
             : null
         };
+        const rawAccessDay=accessInput.value.trim();
+        const accessDay=rawAccessDay?Number(rawAccessDay):null;
+        if(payload.caregiver_id && payload.caregiver_id!==(serviceCase.caregiver_id||null) && accessDay===null) {
+          accessInput.focus();
+          return alertMsg('새 관리사가 기록을 시작할 일차를 입력해주세요. (예: 6일차부터라면 6)');
+        }
+        if(payload.caregiver_id && accessDay!==null && (!Number.isInteger(accessDay)||accessDay<1||accessDay>payload.service_days)) {
+          accessInput.focus();
+          return alertMsg('기록 입력 시작 일차를 서비스 기간 내에서 입력해주세요.');
+        }
+        payload.caregiver_access_start_day=payload.caregiver_id?accessDay:null;
+        payload.caregiver_access_owner_id=payload.caregiver_id&&accessDay!==null?payload.caregiver_id:null;
         if (actualReplacement() && !payload.caregiver_change_effective_date) {
           return alertMsg('관리사가 변경되는 날짜를 반드시 선택해주세요.');
         }
@@ -357,6 +382,7 @@
         const startDateChanged = (serviceCase.start_date || null) !== payload.start_date;
         const changeLines = [];
         if (caregiverChanged) changeLines.push(`관리사: ${oldCaregiverName} → ${newCaregiverName}${payload.caregiver_change_effective_date ? ' (' + md(payload.caregiver_change_effective_date) + '부터)' : ''}`);
+        if (payload.caregiver_access_start_day !== (serviceCase.caregiver_access_start_day ?? null) || caregiverChanged) changeLines.push('관리사 기록 입력: '+(payload.caregiver_access_start_day ? payload.caregiver_access_start_day+'일차부터' : '자동 판별'));
         if (serviceDaysChanged) changeLines.push(`서비스 기간: ${serviceCase.service_days}일 → ${payload.service_days}일`);
         if (startDateChanged) changeLines.push(`시작일: ${serviceCase.start_date || '미입력'} → ${payload.start_date || '미입력'}`);
 
