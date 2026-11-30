@@ -42,7 +42,7 @@
     const signedDays = [...byDay.values()].filter((row) => row.locked).length;
 
     buttons.forEach((button, index) => {
-      const day = index + 1;
+      const day = Number(button.dataset.serviceDay || (index + 1));
       const record = byDay.get(day);
 
       button.classList.remove('ok', 'secondary');
