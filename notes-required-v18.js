@@ -92,11 +92,15 @@
     const oldGuide = notes.nextElementSibling;
     if (oldGuide?.querySelector('button')?.textContent === '짧은 문구 추천') oldGuide.remove();
     label.textContent = '특이사항 작성';
-    label.style.fontSize = '16px';
+    label.append(make('span', 'color:#b91c1c;font-size:12px;font-weight:700;margin-left:5px;', '*필수'));
+    label.style.fontSize = '15px';
     label.htmlFor = 'notes';
-    notes.rows = 2;
     notes.placeholder = '특이사항을 직접 작성해 주세요.';
-    notes.style.cssText += ';min-height:60px;height:60px;padding:8px 10px;resize:vertical;overflow-y:auto;font-size:16px;';
+    const other = document.getElementById('other');
+    for (const field of [notes, other].filter(Boolean)) {
+      field.rows = 2;
+      field.style.cssText += ';min-height:60px;height:60px;padding:8px 10px;resize:vertical;overflow-y:auto;font-size:16px;line-height:1.35;';
+    }
     const original = notes.value;
     const selected = new Set();
     let requestText = '';
@@ -115,13 +119,17 @@
     const initialDirect = notes.value;
     const initialSelected = [...selected].join('\n');
     const initialRequest = requestText;
-    const resize = () => {
-      notes.style.height = '60px';
-      notes.style.height = Math.max(60, notes.scrollHeight + 2) + 'px';
+    const resizeField = field => {
+      field.style.height = '60px';
+      field.style.height = Math.max(60, field.scrollHeight + 2) + 'px';
     };
-    notes.addEventListener('input', resize);
-    resize();
-    const root = make('div', 'display:grid;gap:5px;margin-top:7px;min-width:0;');
+    const resize = () => resizeField(notes);
+    for (const field of [notes, other].filter(Boolean)) {
+      field.addEventListener('input', () => resizeField(field));
+      resizeField(field);
+    }
+    const root = make('div', 'display:grid;gap:4px;margin-top:5px;min-width:0;');
+    root.dataset.compactNotesPicker = '1';
     const hint = make('div', 'font-size:13px;line-height:1.4;color:#374151;font-weight:600;', '직접 작성하거나 아래에서 1개 이상 선택해 주세요.');
     root.append(hint);
     const panels = [];
@@ -140,7 +148,7 @@
     }
     groups.forEach(([name, items], i) => {
       const section = make('div','border:1px solid #d1d5db;border-radius:9px;overflow:hidden;min-width:0;');
-      const head = make('button','display:flex;width:100%;align-items:center;gap:7px;text-align:left;background:#f8fafc;color:#111827;border-radius:0;min-height:44px;padding:8px 10px;font-size:16px;');
+      const head = make('button','display:flex;width:100%;align-items:center;gap:7px;text-align:left;background:#f8fafc;color:#111827;border-radius:0;min-height:44px;padding:6px 10px;font-size:15px;');
       head.type = 'button';
       const nameEl = make('span','flex:1;min-width:0;',name);
       const counter = make('span','font-size:13px;white-space:nowrap;font-weight:600;');
@@ -153,7 +161,7 @@
       head.onclick = () => { opened = opened === i ? -1 : i; refresh(); };
       heads.push(head); counters.push(counter); panels.push(panel);
       items.forEach(item => {
-        const row = make('label','display:flex;gap:9px;align-items:center;min-height:44px;margin:0;padding:4px 1px;font-size:15px;line-height:1.35;font-weight:600;cursor:pointer;');
+        const row = make('label','display:flex;gap:9px;align-items:center;min-height:44px;margin:0;padding:3px 1px;font-size:15px;line-height:1.35;font-weight:600;cursor:pointer;');
         const check = make('input','width:22px;height:22px;min-height:0;padding:0;margin:0;flex:0 0 22px;accent-color:#111827;');
         check.type = 'checkbox';
         check.checked = selected.has(item);
