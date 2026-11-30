@@ -12,11 +12,11 @@
       최종 제출 후에는 추가 기록을 입력할 수 없습니다.
     </div>`;
 
-  const incompleteNoticeHtml = (savedDays, serviceDays) => `
+  const incompleteNoticeHtml = () => `
     <div class="notice" data-final-submit-wait style="margin-top:16px;text-align:center">
       <b>마지막 제공일자입니다.</b><br>
       전체 기록을 모두 저장한 뒤 최종 제출할 수 있습니다.<br>
-      현재 ${savedDays}/${serviceDays}일 저장됨
+      미작성 기록이 남아 있는 경우 사무실에 확인해주세요.
     </div>`;
 
   async function finishService(caseId, button) {
@@ -107,16 +107,11 @@
     dayCard.querySelector(`[data-complete-case="${caseId}"]`)?.remove();
     dayCard.querySelector('[data-final-submit-wait]')?.remove();
 
-    const { data: records, error: recordError } = await sb
-      .from('daily_records')
-      .select('service_day')
-      .eq('case_id', caseId);
-    if (recordError) return;
-
-    const savedDays = new Set((records || []).map((r) => Number(r.service_day))).size;
-
-    if (savedDays < serviceDays) {
-      dayCard.insertAdjacentHTML('beforeend', incompleteNoticeHtml(savedDays, serviceDays));
+    let access;
+    try { access=await caregiverRecordAccess(caseId); }
+    catch(error) { console.warn('최종 전송 가능 여부 확인 실패',error); return; }
+    if (!access.can_complete) {
+      dayCard.insertAdjacentHTML('beforeend', incompleteNoticeHtml());
       return;
     }
 
