@@ -56,7 +56,7 @@
 
     const countSigned=(data||[]).filter(r=>r.locked).length;
     const countSaved=(data||[]).filter(r=>!r.locked).length;
-    const total=Number(service.service_days)||buttons.length;
+    const total=buttons.length;
     const heading=esc('제공일자 확인 달력');
     function draw(){
       if(!panel.isConnected)return;
