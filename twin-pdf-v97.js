@@ -201,9 +201,26 @@
       const date=m.service_date||original.find(r=>Number(r.service_day)===Number(m.service_day))?.service_date;
       return {...m,service_date:date};
     }).filter(m=>m.service_date);
-    const timeline=buildNames(caseData,rows,historyResult.data||[],[
-      ...manual,...(missingResult.data||[]).map(m=>({service_date:m.service_date,caregiver_name:m.caregiver_name}))
-    ]);
+    let timeline;
+    if(caseData.twin_dual_enabled){
+      const {data:entries,error:entryError}=await sb.from('twin_dual_entries')
+        .select('service_day,baby_no,writer:profiles!twin_dual_entries_writer_id_fkey(full_name)')
+        .eq('case_id',caseData.id);
+      if(entryError)throw entryError;
+      const names=rows.map(row=>{
+        const originalDay=original.find(r=>r.service_date===row.service_date)?.service_day;
+        const pair=(entries||[]).filter(e=>e.service_day===originalDay)
+          .sort((a,b)=>a.baby_no-b.baby_no).map(e=>e.writer?.full_name||'미확인');
+        return pair.length===2?pair.join(' / '):'';
+      });
+      const changes=[];
+      names.forEach((n,i)=>{if(i&&n&&names[i-1]&&n!==names[i-1])changes.push({service_day:rows[i].service_day,previous:names[i-1],next:n,date:rows[i].service_date});});
+      timeline={names,changes,initial:names.find(Boolean)||''};
+    }else{
+      timeline=buildNames(caseData,rows,historyResult.data||[],[
+        ...manual,...(missingResult.data||[]).map(m=>({service_date:m.service_date,caregiver_name:m.caregiver_name}))
+      ]);
+    }
     setStatus('원본 다운로드 중');
     const {data:templateBlob,error:templateError}=await sb.storage.from('pdf-templates').download('bestmom_twin_template.pdf');
     if(templateError||!templateBlob)throw new Error('쌍생아 전용 PDF 원본이 아직 등록되지 않았습니다. 운영자 화면의 PDF 원본 메뉴에서 쌍생아 양식을 먼저 등록해주세요.');
