@@ -103,24 +103,28 @@
     canvasState.setHasContent(true);
   }
 
-  async function findPreviousSignature(day) {
-    const { data, error } = await sb
-      .from('daily_records')
-      .select('service_day,signature_data,signed_at')
-      .eq('case_id', currentCase.id)
-      .lt('service_day', Number(day))
-      .not('signature_data', 'is', null)
-      .order('service_day', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (error) throw error;
-    return data || null;
-  }
-
-  function askCopyConsent(sourceDay) {
-    return window.confirm(
-      `${sourceDay}일차에 저장된 산모님 서명을 불러오시겠습니까?\n\n산모님께서 해당 서명 사용에 동의한 경우에만 진행해주세요.`
-    );
+  async function loadSignatureChoices(caseId, day, select, button) {
+    button.disabled = true;
+    try {
+      const { data, error } = await sb.from('daily_records')
+        .select('id,service_day,service_date,signature_data,signed_at')
+        .eq('case_id', caseId)
+        .neq('service_day', Number(day))
+        .not('signature_data', 'is', null)
+        .order('service_day', { ascending: true });
+      if (error) throw error;
+      const rows = (data || []).filter(r => Boolean(r.signature_data));
+      select.replaceChildren(new Option(rows.length ? '서명 날짜 선택' : '저장된 다른 서명 없음', ''));
+      for (const r of rows) select.add(new Option(`${r.service_date || '날짜 없음'} · ${r.service_day}일차`, String(r.id)));
+      select.disabled = !rows.length;
+      select.onchange = () => { button.disabled = !select.value; };
+      return rows;
+    } catch (error) {
+      select.replaceChildren(new Option('서명 목록 조회 실패', ''));
+      select.disabled = true;
+      console.warn('signature choices load error', error);
+      return [];
+    }
   }
 
   function removeEditor() {
@@ -146,7 +150,8 @@
       <canvas id="adminSignatureCanvas" class="sigbox" style="height:230px;border:2px solid #64748b"></canvas>
       <div class="row mt">
         <button type="button" id="adminSignatureClear" class="secondary">지우기</button>
-        <button type="button" id="adminSignatureCopy" class="secondary">이전 서명 불러오기</button>
+        <select id="adminSignatureSource" aria-label="서명 날짜 선택" disabled style="flex:1;min-width:150px"><option value="">서명 날짜 불러오는 중</option></select>
+        <button type="button" id="adminSignatureCopy" class="secondary" disabled>서명 불러오기</button>
       </div>
       <div class="row mt" style="justify-content:flex-end">
         <button type="button" id="adminSignatureCancel" class="secondary">취소</button>
@@ -159,6 +164,16 @@
     const canvas = document.getElementById('adminSignatureCanvas');
     const state = setupCanvas(canvas);
     let copiedFromDay = null;
+    let copiedSource = null;
+    const sourceSelect = editor.querySelector('#adminSignatureSource');
+    const sourceButton = editor.querySelector('#adminSignatureCopy');
+    const sourceNote = document.createElement('div');
+    sourceNote.className = 'muted tiny';
+    sourceNote.style.marginTop = '6px';
+    sourceNote.textContent = '같은 산모님의 다른 날짜 서명만 선택할 수 있습니다. 해당 일차 기록을 산모님이 확인하고 서명 재사용에 동의한 경우에만 저장해주세요.';
+    sourceSelect.parentElement.after(sourceNote);
+    const caseIdForSignature = currentCase.id;
+    const sourceRowsPromise = loadSignatureChoices(caseIdForSignature, day, sourceSelect, sourceButton);
 
     if (record.signature_data) {
       try {
@@ -172,28 +187,31 @@
     document.getElementById('adminSignatureClear').onclick = () => {
       state.clear();
       copiedFromDay = null;
+      copiedSource = null;
+      canvas.style.pointerEvents = '';
+      sourceNote.textContent = '산모님이 해당 일차 기록을 확인하고 동의한 경우에만 서명을 저장해주세요.';
     };
 
-    document.getElementById('adminSignatureCopy').onclick = async () => {
-      const button = document.getElementById('adminSignatureCopy');
-      button.disabled = true;
+    sourceButton.onclick = async () => {
+      sourceButton.disabled = true;
+      sourceSelect.disabled = true;
       try {
-        const previous = await findPreviousSignature(day);
-        if (!previous?.signature_data) {
-          alertMsg('이전에 저장된 산모님 서명이 없습니다.');
-          return;
-        }
-        if (!askCopyConsent(previous.service_day)) return;
-
-        const image = await loadImage(previous.signature_data);
+        const rows = await sourceRowsPromise;
+        const source = rows.find(r => String(r.id) === sourceSelect.value);
+        if (!source?.signature_data) return alertMsg('불러올 서명 날짜를 선택해주세요.');
+        const image = await loadImage(source.signature_data);
         await drawSignature(state, image);
         state.markDirty();
-        copiedFromDay = Number(previous.service_day);
+        copiedFromDay = Number(source.service_day);
+        copiedSource = source;
+        canvas.style.pointerEvents = 'none';
+        sourceNote.textContent = `선택한 원본: ${source.service_date || '날짜 없음'} · ${source.service_day}일차 (직접 입력하려면 지우기를 눌러주세요.)`;
       } catch (error) {
         console.error(error);
-        alertMsg(`이전 서명을 불러오지 못했습니다. ${error?.message || ''}`);
+        alertMsg(`서명을 불러오지 못했습니다. ${error?.message || ''}`);
       } finally {
-        button.disabled = false;
+        sourceSelect.disabled = false;
+        sourceButton.disabled = !sourceSelect.value;
       }
     };
 
@@ -201,24 +219,45 @@
 
     document.getElementById('adminSignatureSave').onclick = async () => {
       if (!state.hasContent()) {
-        return alertMsg('서명을 작성하거나 이전 서명을 불러와주세요.');
+        return alertMsg('서명을 작성하거나 날짜를 선택해 서명을 불러와주세요.');
       }
       if (!state.isDirty() && record.signature_data) {
         return alertMsg('수정된 서명이 없습니다.');
       }
 
-      const ok = window.confirm(
-        `${day}일차 산모 서명을 수정하여 저장하시겠습니까?\n\n제공기록 내용은 변경되지 않고 서명만 교정됩니다.`
-      );
+      const targetLabel = `${record.service_date || '해당 날짜'} · ${day}일차`;
+      const ok = window.confirm(copiedSource
+        ? `${targetLabel} 기록을 산모님이 확인하셨으며, ${copiedSource.service_date || '원본 날짜'} · ${copiedSource.service_day}일차 서명을 이 기록에 재사용하는 데 명시적으로 동의하셨습니까?\n\n실제 보완 처리 시각과 원본 서명 정보가 기록됩니다. 동의하지 않으셨다면 취소해주세요.`
+        : `${targetLabel} 산모 서명을 저장하시겠습니까? 산모님이 직접 입력한 서명만 저장해주세요.`);
+
       if (!ok) return;
 
       const button = document.getElementById('adminSignatureSave');
       button.disabled = true;
       try {
-        const signatureData = canvas.toDataURL('image/png');
+        const signatureData = copiedSource ? copiedSource.signature_data : canvas.toDataURL('image/png');
         const previousSignedAt = record.signed_at || null;
         const hadPreviousSignature = Boolean(record.signature_data);
         const now = new Date().toISOString();
+        if (copiedSource) {
+          const { error: consentError } = await sb.from('record_audit').insert({
+            record_id: record.id,
+            case_id: caseIdForSignature,
+            actor_id: me?.id || null,
+            action: 'admin_signature_copy_authorized',
+            details: {
+              service_day: Number(day),
+              target_service_date: record.service_date || null,
+              copied_from_service_day: copiedFromDay,
+              copied_from_service_date: copiedSource.service_date || null,
+              copied_from_record_id: copiedSource.id,
+              source_signed_at: copiedSource.signed_at || null,
+              consent_confirmed: true,
+              confirmed_at: now
+            }
+          });
+          if (consentError) throw new Error('서명 사용 동의 이력을 기록하지 못해 저장을 중단했습니다.');
+        }
 
         const { data: updated, error } = await sb
           .from('daily_records')
@@ -243,7 +282,13 @@
               service_day: Number(day),
               had_previous_signature: hadPreviousSignature,
               previous_signed_at: previousSignedAt,
-              copied_from_service_day: copiedFromDay
+              copied_from_service_day: copiedFromDay,
+              copied_from_service_date: copiedSource?.service_date || null,
+              copied_from_record_id: copiedSource?.id || null,
+              source_signed_at: copiedSource?.signed_at || null,
+              target_service_date: record.service_date || null,
+              consent_confirmed: copiedSource ? true : null,
+              corrected_at: now
             }
           });
         } catch (auditError) {
