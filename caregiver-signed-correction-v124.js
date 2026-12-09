@@ -55,23 +55,33 @@
     if(me?.role!=='caregiver'||service.status!=='active'||service.final_completed_at||record.created_by!==me.id)return;
     const fields=controls(card);
     if(!fields.length)return;
-    const box=document.createElement('div');box.className='notice mt';
-    const hint=document.createElement('p');hint.textContent='서명 완료된 기록입니다. 빠뜨린 체크나 수치 입력은 수정할 수 있습니다.';
+    const top=document.createElement('div');top.className='mt';top.dataset.signedCorrectionTop='1';
+    const hint=document.createElement('p');hint.className='muted';hint.textContent='서명 완료된 기록입니다. 빠뜨린 체크나 수치 입력은 수정할 수 있습니다.';
     const edit=document.createElement('button');edit.type='button';edit.className='secondary full';edit.textContent='기록 수정';
-    const save=document.createElement('button');save.type='button';save.className='primary full mt';save.textContent='수정사항 저장';save.hidden=true;
-    const cancel=document.createElement('button');cancel.type='button';cancel.className='secondary full mt';cancel.textContent='수정 취소';cancel.hidden=true;
-    box.append(hint,edit,save,cancel);
+    const bottom=document.createElement('div');bottom.className='mt';bottom.dataset.signedCorrectionBottom='1';bottom.hidden=true;bottom.style.display='none';
+    const save=document.createElement('button');save.type='button';save.className='primary full mt';save.textContent='저장';
+    const cancel=document.createElement('button');cancel.type='button';cancel.className='secondary full mt';cancel.textContent='수정 취소';
+    top.append(edit,hint);bottom.append(cancel,save);
     const old=[...card.querySelectorAll('.notice')].find(x=>x.textContent.trim()==='서명 완료되어 수정할 수 없습니다.');
-    if(old)old.replaceWith(box);else card.append(box);
+    old?.remove();
+    // Insert immediately after the full service-date block (including its own save button).
+    let dateBlock=card.querySelector('#serviceDate');
+    while(dateBlock?.parentElement&&dateBlock.parentElement!==card)dateBlock=dateBlock.parentElement;
+    if(dateBlock?.parentElement===card) {
+      dateBlock.after(top);
+      for(const el of dateBlock.querySelectorAll('div')) {
+        if(el.textContent==='서명 완료 후에도 제공일자만 수정할 수 있습니다. 기존 서명과 입력내용은 유지됩니다.')el.textContent='제공일자는 위 버튼으로 별도 수정할 수 있습니다.';
+      }
+    } else card.prepend(top);
+    card.append(bottom);
     let baseline, busy=false, frozen=[];
     edit.onclick=()=>{
       baseline=fields.map(f=>f.read());
       for(const f of fields)for(const input of f.inputs)input.disabled=false;
       frozen=[...card.querySelectorAll('[data-complete-case],[data-save-service-date],#serviceDate')].map(el=>[el,el.disabled]);
       for(const [el] of frozen)el.disabled=true;
-      edit.hidden=true;save.hidden=false;cancel.hidden=false;
+      edit.hidden=true;edit.style.display='none';bottom.hidden=false;bottom.style.display='';
       hint.textContent='실제 제공한 내용만 수정해주세요. 기존 산모 서명은 변경되지 않으며, 서명 이후 수정한 내용은 별도 이력으로 남습니다.';
-      fields[0].inputs[0].scrollIntoView({behavior:'smooth',block:'center'});
     };
     cancel.onclick=()=>{if(!busy)window.openDay(day,false);};
     save.onclick=async()=>{
