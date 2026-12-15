@@ -388,13 +388,19 @@ window.openDay = async (day, adminMode) => {
       return alertMsg('배정된 일차를 확인하지 못했습니다. 다시 시도해주세요.');
     }
   }
-  const { data: record } = await sb
+  const { data: record, error: recordError } = await sb
     .from('daily_records')
     .select('*')
     .eq('case_id', currentCase.id)
     .eq('service_day', day)
     .maybeSingle();
 
+  if (recordError) {
+    currentRecord = null;
+    if ($('day')) $('day').textContent = '기록을 불러오지 못했습니다. 일차를 다시 선택해주세요.';
+    alertMsg('기존 기록을 확인하지 못했습니다. 중복 저장을 방지하기 위해 다시 조회해주세요.');
+    return;
+  }
   currentRecord = record || {};
   const locked = Boolean(record?.locked);
   const disabled = locked && !adminMode;
@@ -444,7 +450,12 @@ function numberValue(id) {
   return raw === '' ? null : Number(raw);
 }
 
+let bmSaveDayInFlight = false;
 async function saveDay(day, adminMode, signing) {
+  if (bmSaveDayInFlight) return false;
+  if (!currentCase || !currentRecord) { alertMsg('기록을 먼저 불러와주세요.'); return false; }
+  bmSaveDayInFlight = true;
+  try {
   // 근무시간(09~17시)에 실제 제공한 식사/간식 횟수만 입력합니다.
   // 기존 기록의 수치를 임의로 1 또는 3으로 바꿔 저장하지 않습니다.
   for (const { id, label, max } of [
@@ -530,7 +541,11 @@ async function saveDay(day, adminMode, signing) {
   if (currentRecord.id) result = await sb.from('daily_records').update(payload).eq('id', currentRecord.id).select().single();
   else result = await sb.from('daily_records').insert(payload).select().single();
 
-  if (result.error) return alertMsg(result.error.message);
+  if (result.error) {
+    if (result.error.code === '23505') alertMsg('이미 저장된 일차 또는 날짜와 중복됩니다. 기존 기록을 덮어쓰지 않았습니다. 입력 내용을 확인한 뒤 해당 일차를 다시 열어주세요.');
+    else alertMsg(result.error.message || '저장하지 못했습니다. 입력 내용을 확인 후 다시 시도해주세요.');
+    return false;
+  }
 
   const editingSignedRecord = Boolean(adminMode && currentRecord?.id && currentRecord?.locked && !signing);
   const changedFields = editingSignedRecord
@@ -562,7 +577,10 @@ async function saveDay(day, adminMode, signing) {
   } else {
     alertMsg(signing ? '서명이 저장되고 기록이 잠겼습니다.' : '저장했습니다.');
   }
+  currentRecord = result.data;
   await window.openCase(currentCase.id, adminMode);
+  return true;
+  } finally { bmSaveDayInFlight = false; }
 }
 
 function setupSignature() {
