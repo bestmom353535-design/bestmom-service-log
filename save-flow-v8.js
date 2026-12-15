@@ -9,7 +9,7 @@
     const realOpenCase = window.openCase;
     window.openCase = async () => {};
     try {
-      await task();
+      return await task();
     } finally {
       window.openCase = realOpenCase;
     }
@@ -53,7 +53,8 @@
         const keepScrollY = window.scrollY;
         try {
           // 기록 저장 후 같은 일차 화면을 갱신한다.
-          await withoutListNavigation(() => originalSaveDay(day, adminMode, false));
+          const saved = await withoutListNavigation(() => originalSaveDay(day, adminMode, false));
+          if (saved !== true) return;
           if (typeof window.refreshRecordStatus === 'function') {
             await window.refreshRecordStatus(currentCase?.id);
           }
@@ -78,7 +79,8 @@
         signButton.disabled = true;
         try {
           // 최종 서명·잠금이 끝나면 일차 목록 위쪽으로 이동한다.
-          await originalSaveDay(day, false, true);
+          const saved = await originalSaveDay(day, false, true);
+          if (saved !== true) return;
           if (typeof window.refreshRecordStatus === 'function') {
             await window.refreshRecordStatus(currentCase?.id);
           }
