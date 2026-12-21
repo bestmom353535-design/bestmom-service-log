@@ -62,14 +62,22 @@
       return;
     }
 
+    const active=new Map(cases.map(c=>[c.id,c]));
+    const paired=new Map(cases.filter(c=>c.voucher_parent&&active.has(c.voucher_parent)).map(c=>[c.voucher_parent,c]));
+    const display=cases.filter(c=>!paired.has(c.voucher_parent)).map(c=>{
+      const extra=paired.get(c.id);
+      if(!extra)return c;
+      const started=extra.start_date<=todayKST();
+      return {...(started?extra:c),alternate:started?c:extra};
+    });
     main().innerHTML = `
       <div class="card">
         <h3>내 서비스</h3>
-        ${(cases || []).length ? cases.map((c) => `
+        ${(cases || []).length ? display.map((c) => `
           <div class="case row space">
             <div>
               <b>${escapeHtml(c.mother_name)}</b>
-              <div class="muted">${Number(c.baby_count)===2 ? '쌍생아 · ' : escapeHtml(c.baby_name || '')+' · '}${c.service_days}일</div>
+              <div class="muted">${c.log_kind==='general'?'바우처 미지원 산모 · '+escapeHtml(c.start_date)+' · ':Number(c.baby_count)===2 ? '쌍생아 · ' : escapeHtml(c.baby_name || '')+' · '}${c.service_days}일</div>
               ${Number(c.baby_count)===2 ? `
                 <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:7px;font-size:12px;font-weight:900;">
                   <span style="border:1px solid #93c5fd;background:#dbeafe;color:#1d4ed8;padding:5px 8px;border-radius:7px;">신생아 1 · ${escapeHtml(c.baby_name || '첫째 아기')}</span>
@@ -77,6 +85,7 @@
                 </div>` : ''}
             </div>
             <button class="primary" onclick="openCase('${c.id}', false)">기록 입력</button>
+            ${c.alternate?`<button class="secondary" style="font-size:13px" onclick="openCase('${c.alternate.id}',false)">${c.log_kind==='general'?'이전 바우처 기록':'일반 연장 · '+escapeHtml(c.alternate.start_date)}</button>`:''}
           </div>`).join('') : '<p class="muted">진행 중인 서비스가 없습니다.</p>'}
       </div>`;
   };

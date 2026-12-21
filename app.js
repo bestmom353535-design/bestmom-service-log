@@ -675,6 +675,7 @@ document.querySelectorAll('[data-tab]').forEach((button) => {
   button.onclick = () => showAdminTab(button.dataset.tab);
 });
 
-sb.auth.getSession().then(({ data }) => {
-  if (data.session) boot(data.session);
-});
+window.addEventListener('bestmom-ready', async () => {
+  const {data}=await sb.auth.getSession();
+  if(data.session&&!me)await boot(data.session);
+},{once:true});
