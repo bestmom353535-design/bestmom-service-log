@@ -314,6 +314,7 @@
         console.error('종료 서비스 기록 수 확인 오류', recordsError);
       }
     }
+    Object.assign(recordCounts,await window.shiftStats?.(monthVisibleEnded));
     // 관리사가 직접 최종 제출한 건과 사무실에서 완료 처리한 건을 구별한다.
     // DB의 기록감사 이력은 최종 제출 RPC와 같은 트랜잭션에 저장된다.
     const lastFinishEvent = new Map();
@@ -366,7 +367,7 @@
           <div class="case" data-ended-case="${c.id}">
             <div class="row space">
               <div>
-                <b>${escapeHtml(c.mother_name)}</b>
+                <b>${c.log_kind==="general"?"[일반] ":""}${escapeHtml(c.mother_name)}</b>
                 <div class="muted">아기 ${escapeHtml(c.baby_name || '')} · 관리사 ${escapeHtml(c.caregiver?.full_name || c.caregiver_name_override || '미지정')} · ${c.service_days}일</div>
                 <div class="muted tiny" style="margin-top:4px">시작일 ${escapeHtml(dateLabel(c.start_date))} · 종료 처리일 ${escapeHtml(dateLabel(c.completed_at))}</div>
               </div>
@@ -382,9 +383,10 @@
             </div>
             <div class="row mt">
               <button class="secondary" type="button" data-ended-open="${c.id}">기록 보기</button>
+              ${c.log_kind==='general'?`<button class="secondary" onclick="openCase('${c.id}',true,true)">근무기록 PDF</button>`:`
               <button class="secondary" type="button" data-ended-signatures="${c.id}">서명 확인</button>
               <button class="secondary" type="button" data-ended-notes="${c.id}">특이사항 확인</button>
-              <button class="secondary" type="button" onclick="makePdf('${c.id}')">제공기록지 PDF 보기</button>
+              <button class="secondary" type="button" onclick="makePdf('${c.id}')">제공기록지 PDF 보기</button>`}
               <button class="secondary" type="button" data-ended-edit="${c.id}">관리사 수정</button>
               ${c.status === 'stopped' ? `<button class="ok" type="button" data-ended-reopen="${c.id}">중도 종료 해제</button>` : ''}
               <button class="${c.branch === 'bundang' ? 'primary' : 'secondary'}" type="button" data-ended-branch="bundang" data-case-id="${c.id}" style="width:auto;min-width:58px;padding-left:12px;padding-right:12px">분당</button>

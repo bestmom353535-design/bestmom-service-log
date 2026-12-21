@@ -18,8 +18,8 @@
   };
   async function loadData() {
     const [r,c,g]=await Promise.all([
-      sb.from('reservation_applications').select('id,mother_name,mother_birth_date,phone,due_date,actual_birth_date,confirmed_start_date,service_weeks,service_address,income_group,status,assigned_caregiver_id,assigned_caregiver_name,hidden_from_admin').eq('income_group','under').eq('status','confirmed').not('confirmed_start_date','is',null).order('confirmed_start_date',{ascending:false}),
-      sb.from('service_cases').select('id,mother_name,start_date,service_days,caregiver_id,reservation_application_id,caregiver_name_override'),
+      sb.from('reservation_applications').select('id,mother_name,mother_birth_date,child_order,actual_birth_date,confirmed_start_date,service_weeks,service_address,income_group,status,assigned_caregiver_id,assigned_caregiver_name,hidden_from_admin').eq('status','confirmed').not('confirmed_start_date','is',null).order('confirmed_start_date',{ascending:false}),
+      sb.from('service_cases').select('id,voucher_parent,log_kind,mother_name,start_date,service_days,caregiver_id,reservation_application_id,caregiver_name_override'),
       sb.from('profiles').select('id,full_name,login_id,active').eq('role','caregiver').order('full_name')
     ]);
     for(const response of [r,c,g]) if(response.error) throw response.error;
@@ -28,7 +28,7 @@
   }
   function classify(r) {
     const linked=serviceRows.find(s=>s.reservation_application_id===r.id);
-    const otherByName=serviceRows.filter(s=>!s.reservation_application_id && nameKey(s.mother_name)===nameKey(r.mother_name));
+    const otherByName=serviceRows.filter(s=>!s.voucher_parent && !s.reservation_application_id && nameKey(s.mother_name)===nameKey(r.mother_name));
     const sameDate=otherByName.find(s=>s.start_date===r.confirmed_start_date);
     const start=new Date(r.confirmed_start_date+'T00:00:00Z');
     const nearby=otherByName.filter(s=>{
@@ -57,7 +57,7 @@
           <label style="margin:0;flex:1;min-width:175px">서비스 시작일
             <input id="voucherDispatchDate" type="date" value="${escape(date)}" style="margin-top:5px">
           </label>
-          <div class="muted" style="flex:1;min-width:145px;align-self:end">바우처 ${rows.length}명 · 배정 전 ${waiting}명</div>
+          <div class="muted" style="flex:1;min-width:145px;align-self:end">확정 ${rows.length}명 · 배정 전 ${waiting}명</div>
         </div>
         <div id="voucherDispatchMsg" class="muted mt" role="status"></div>
         <div id="voucherDispatchList">
@@ -82,13 +82,19 @@
                   </div>
                 </div>
                 <div class="row mt" style="gap:8px">
+                  <label style="width:100%">기록지 유형
+                  <select data-kind ${caseRow||found.conflict?'disabled':''}>
+                    <option value="">유형 선택</option>
+                    <option value="voucher" ${caseRow?.log_kind==='voucher'?'selected':''}>바우처 제공기록지</option>
+                    <option value="general" ${caseRow?.log_kind==='general'?'selected':''}>일반 근무기록지</option>
+                  </select></label>
                   <select data-voucher-caregiver="${escape(r.id)}" aria-label="${escape(r.mother_name)} 담당 관리사" style="flex:2;min-width:165px" ${disabled}>${options}</select>
                   <button type="button" class="primary" data-voucher-assign="${escape(r.id)}" style="width:auto;flex:1;min-width:112px" ${disabled}>${caption}</button>
                 </div>
                 ${found.linked && selectedName?`<div class="muted tiny" style="margin-top:5px">담당 제공인력: ${escape(selectedName)} · 관리사 앱에서 기록 작성 가능</div>`:''}
                 ${found.conflict?'<div class="notice mt">같은 이름의 기존 제공기록지가 인접 날짜에 있습니다. 중복 등록 방지를 위해 서비스 현황에서 먼저 확인해 주세요.</div>':''}
               </div>`;
-          }).join(''):'<div class="notice mt">해당 날짜에 시작하는 바우처 확정예약이 없습니다.</div>'}
+          }).join(''):'<div class="notice mt">해당 날짜에 시작하는 확정예약이 없습니다.</div>'}
         </div>
       </section>`;
     $('voucherDispatchDate').addEventListener('change',async e=>{date=e.target.value;render()});
@@ -103,14 +109,16 @@
           if(typeof window.openCase==='function') return window.openCase(found.linked.id,true);
           return window.showAdminTab('cases');
         }
+        const kind=b.closest('[data-reservation-id]').querySelector('[data-kind]').value;
+        if(!kind)return window.alert('기록지 유형을 선택해 주세요.');
         const cg=host.querySelector('[data-voucher-caregiver="'+reservationId+'"]')?.value;
         if(!cg)return window.alert('담당 관리사를 선택해 주세요.');
         if(found.conflict)return window.alert('기존 기록을 먼저 확인해 주세요.');
-        if(!window.confirm(r.mother_name+' 산모님 제공기록지를 선택한 관리사에게 배정하시겠습니까?'))return;
+        if(!window.confirm(r.mother_name+' 산모님 · '+(kind==='general'?'일반 근무기록지':'바우처 제공기록지')+'를 '+caregiverRows.find(x=>x.id===cg).full_name+' 관리사님에게 배정하시겠습니까?'))return;
         busy=true;b.disabled=true;
         try{
-          const {data,error}=await sb.rpc('bestmom_prepare_voucher_service_log',{
-            p_reservation_id:reservationId,p_caregiver_id:cg
+          const {data,error}=await sb.rpc('bestmom_dispatch_service_log_v129',{
+            p_kind:kind,p_reservation_id:reservationId,p_caregiver_id:cg
           });
           if(error)throw error;
           await loadData();render();

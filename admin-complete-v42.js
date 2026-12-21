@@ -10,7 +10,7 @@
     try {
       const { data: serviceCase, error: caseError } = await sb
         .from('service_cases')
-        .select('id,status,service_days')
+        .select('id,status,service_days,log_kind')
         .eq('id', caseId)
         .single();
       if (caseError) throw caseError;
@@ -20,6 +20,13 @@
         return;
       }
 
+      if(serviceCase.log_kind==='general'){
+        const stats=await window.shiftStats([serviceCase]);
+        if(!confirm((motherName||'')+' 일반 근무기록 '+stats[caseId]+'/'+serviceCase.service_days+'일입니다. 완료 후에는 수정이나 산모 서명을 할 수 없습니다. 종료하시겠습니까?'))return;
+        const result=await sb.rpc('admin_complete_service_case',{p_case_id:caseId});
+        if(result.error)throw result.error;
+        return await adminCases();
+      }
       const { data: records, error: recordError } = await sb
         .from('daily_records')
         .select('service_day,locked')

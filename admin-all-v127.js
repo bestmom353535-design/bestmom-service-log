@@ -61,7 +61,7 @@
         const branch = {bundang:'분당',yongin:'용인'}[c.branch];
         return `<article><div><b>${escapeHtml(c.mother_name)}</b><span style="color:${color};background:${bg}">${label}</span>
           <div class="muted">관리사 ${escapeHtml([...c.names].join(', ') || '미지정')}</div>
-          <div class="muted">${escapeHtml([c.start_date,branch,c.service_days && c.service_days+'일'].filter(Boolean).join(' · '))}</div></div>
+          <div class="muted">${escapeHtml([c.log_kind==='general'?'일반':'바우처',c.start_date,branch,c.service_days && c.service_days+'일'].filter(Boolean).join(' · '))}</div></div>
           <button class="secondary" data-index="${i}">기록 보기</button></article>`;
       }).join('');
       rows.onclick = async e => {
@@ -82,7 +82,7 @@
     more.onclick = () => { limit += 60; draw(); };
     try {
       await pages(() => sb.from('service_cases')
-        .select('id,status,final_completed_at,mother_name,start_date,service_days,branch,caregiver_name_override,caregiver:profiles!service_cases_caregiver_id_fkey(full_name)')
+        .select('id,log_kind,status,final_completed_at,mother_name,start_date,service_days,branch,caregiver_name_override,caregiver:profiles!service_cases_caregiver_id_fkey(full_name)')
         .in('status',['active','completed','stopped'])
         .order('start_date',{ascending:false,nullsFirst:false}).order('id'), data => {
           if (!card.isConnected) return false;

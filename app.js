@@ -209,10 +209,13 @@ async function adminCases() {
       });
     }
 
+    const generalStats=await window.shiftStats?.(cases)||{};
     main().innerHTML = `
       <div class="card">
         <h3>새 서비스 등록</h3>
         <div class="grid3">
+          <div><label for="logKind">기록지 유형</label><select id="logKind"><option value="">유형 선택</option><option value="voucher">바우처 제공기록지</option><option value="general">일반 근무기록지</option></select></div>
+          <div id="firstWrap" hidden><label for="firstBaby">출산순위</label><select id="firstBaby"><option value="">선택</option><option value="yes">초산</option><option value="no">경산</option></select></div>
           <div><label>산모명</label><input id="mName"></div>
           <div><label>산모 생년월일</label><input id="mBirth" type="date"></div>
           <div><label>분만형태</label><select id="delivery"><option value="">선택</option><option>자연분만</option><option>제왕절개</option></select></div>
@@ -240,11 +243,11 @@ async function adminCases() {
           <div class="case">
             <div class="row space">
               <div><b>${escapeHtml(c.mother_name)}</b><div class="muted">아기 ${escapeHtml(c.baby_name || '')}${Number(c.baby_count)===2 ? ' · 쌍생아' : ''} · 관리사 ${escapeHtml(c.caregiver?.full_name || c.caregiver_name_override || '미지정')} · ${c.service_days}일</div></div>
-              <b>${counts[c.id] || 0}/${c.service_days}</b>
+              <b>${c.log_kind==='general'?'일반 · '+(generalStats[c.id]??'–'):counts[c.id] || 0}/${c.service_days}</b>
             </div>
             <div class="row mt">
               <button class="secondary" onclick="openCase('${c.id}', true)">기록 보기</button>
-              <button class="secondary" onclick="makePdf('${c.id}')">제공기록지 PDF 보기</button>
+              ${c.log_kind==='general'?'<button class="secondary" onclick="openCase(\''+c.id+'\',true,true)">근무기록 PDF</button>':`<button class="secondary" onclick="makePdf('${c.id}')">제공기록지 PDF 보기</button>`}
             </div>
           </div>`).join('') : '<p class="muted">등록된 서비스가 없습니다.</p>'}
       </div>`;
@@ -267,14 +270,18 @@ async function adminCases() {
     $('babyCount').addEventListener('input', updateBabyType);
     updateBabyType();
 
+    $('logKind').onchange=()=>{ $('firstWrap').hidden=$('logKind').value!=='general'; };
     $('addCase').onclick = async () => {
+      const kind=$('logKind').value;
+      if(!kind)return alertMsg('기록지 유형을 선택해주세요.');
+      if(kind==='general'&&(!$('firstBaby').value||!$('start').value))return alertMsg('출산순위와 시작일을 선택해주세요.');
       if (!$('mName').value.trim()) return alertMsg('산모명을 입력해주세요.');
       const twin = $('babyCount')?.value === '2';
       if (twin && ![10,15,20].includes(Number($('days').value))) {
         return alertMsg('쌍생아는 2주·3주·4주 중에서 선택해주세요.');
       }
       const payload = {
-        mother_name: $('mName').value.trim(),
+        log_kind:kind,first_baby:kind==='general'&&$('firstBaby').value==='yes',mother_name: $('mName').value.trim(),
         mother_birth_date: $('mBirth').value || null,
         delivery_type: $('delivery').value || null,
         baby_name: $('bName').value.trim() || null,
